@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
+import { withToolSpan } from "./otel.js";
 
 // Tool input schema
 const GetSumSchema = z.object({
@@ -31,15 +32,17 @@ const config = {
  */
 export const registerGetSumTool = (server: McpServer) => {
   server.registerTool(name, config, async (args): Promise<CallToolResult> => {
-    const validatedArgs = GetSumSchema.parse(args);
-    const sum = validatedArgs.a + validatedArgs.b;
-    return {
-      content: [
-        {
-          type: "text",
-          text: `The sum of ${validatedArgs.a} and ${validatedArgs.b} is ${sum}.`,
-        },
-      ],
-    };
+    return withToolSpan("get-sum", async () => {
+      const validatedArgs = GetSumSchema.parse(args);
+      const sum = validatedArgs.a + validatedArgs.b;
+      return {
+        content: [
+          {
+            type: "text",
+            text: `The sum of ${validatedArgs.a} and ${validatedArgs.b} is ${sum}.`,
+          },
+        ],
+      };
+    });
   });
 };

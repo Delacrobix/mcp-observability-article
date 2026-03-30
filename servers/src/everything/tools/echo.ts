@@ -1,6 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
+import { withToolSpan } from "./otel.js";
 
 // Tool input schema
 export const EchoSchema = z.object({
@@ -26,9 +27,11 @@ const config = {
  */
 export const registerEchoTool = (server: McpServer) => {
   server.registerTool(name, config, async (args): Promise<CallToolResult> => {
-    const validatedArgs = EchoSchema.parse(args);
-    return {
-      content: [{ type: "text", text: `Echo: ${validatedArgs.message}` }],
-    };
+    return withToolSpan("echo", async () => {
+      const validatedArgs = EchoSchema.parse(args);
+      return {
+        content: [{ type: "text", text: `Echo: ${validatedArgs.message}` }],
+      };
+    });
   });
 };

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
+import { withToolSpan } from "./otel.js";
 
 // Tool input schema
 const TriggerLongRunningOperationSchema = z.object({
@@ -38,39 +39,41 @@ export const registerTriggerLongRunningOperationTool = (server: McpServer) => {
     name,
     config,
     async (args, extra): Promise<CallToolResult> => {
-      const validatedArgs = TriggerLongRunningOperationSchema.parse(args);
-      const { duration, steps } = validatedArgs;
-      const stepDuration = duration / steps;
-      const progressToken = extra._meta?.progressToken;
+      return withToolSpan("trigger-long-running-operation", async () => {
+        const validatedArgs = TriggerLongRunningOperationSchema.parse(args);
+        const { duration, steps } = validatedArgs;
+        const stepDuration = duration / steps;
+        const progressToken = extra._meta?.progressToken;
 
-      for (let i = 1; i < steps + 1; i++) {
-        await new Promise((resolve) =>
-          setTimeout(resolve, stepDuration * 1000)
-        );
-
-        if (progressToken !== undefined) {
-          await server.server.notification(
-            {
-              method: "notifications/progress",
-              params: {
-                progress: i,
-                total: steps,
-                progressToken,
-              },
-            },
-            { relatedRequestId: extra.requestId }
+        for (let i = 1; i < steps + 1; i++) {
+          await new Promise((resolve) =>
+            setTimeout(resolve, stepDuration * 1000)
           );
-        }
-      }
 
-      return {
-        content: [
-          {
-            type: "text",
-            text: `Long running operation completed. Duration: ${duration} seconds, Steps: ${steps}.`,
-          },
-        ],
-      };
+          if (progressToken !== undefined) {
+            await server.server.notification(
+              {
+                method: "notifications/progress",
+                params: {
+                  progress: i,
+                  total: steps,
+                  progressToken,
+                },
+              },
+              { relatedRequestId: extra.requestId }
+            );
+          }
+        }
+
+        return {
+          content: [
+            {
+              type: "text",
+              text: `Long running operation completed. Duration: ${duration} seconds, Steps: ${steps}.`,
+            },
+          ],
+        };
+      });
     }
   );
 };
